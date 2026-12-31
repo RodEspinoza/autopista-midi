@@ -1,0 +1,15 @@
+{
+  "name": "autopista-midi",
+  "version": "0.1.0",
+  "description": "Convierte el tráfico de una calle en música: sigue autos y peatones en video y entrega eventos y archivos MIDI.",
+  "type": "module",
+  "exports": "./src/index.js",
+  "files": ["src"],
+  "scripts": {
+    "test": "node --test",
+    "start": "npx --yes serve ."
+  },
+  "engines": { "node": ">=20" },
+  "keywords": ["midi", "music", "traffic", "motion-detection", "computer-vision", "video-stabilization", "sonification"],
+  "license": "MIT"
+}

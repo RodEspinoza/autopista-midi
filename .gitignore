@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+*.log
+# grabaciones propias: pueden mostrar personas y patentes
+*.mp4
+*.mov
+*.webm
