@@ -45,6 +45,13 @@ button:disabled{opacity:.45;cursor:default}
 </style>
 <div id="stage"><canvas id="view" width="600" height="800" aria-label="Vista del camino con los autos detectados"></canvas><div id="msg" role="status"></div></div>
 <div id="keys"></div><div id="pads"></div>
+<style>#oct{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:8px;align-items:center;margin-top:12px}#oct button{padding-inline:6px}#oct output{text-align:center;font-weight:800;line-height:1.2}</style>
+<div id="oct" role="group" aria-label="Altura de las notas">
+<button id="down" aria-label="Bajar 3 tonos">− 3 tonos</button>
+<output id="shiftv"></output>
+<button id="up" aria-label="Subir 3 tonos">+ 3 tonos</button>
+<input id="shift" type="hidden" value="0">
+</div>
 
 <div class="row">
 <button id="demo" aria-pressed="true">Simulación</button>
@@ -92,6 +99,7 @@ ul{padding-left:20px;margin:0}li{margin-bottom:7px}
 <li>Con Ajustar pistas, calza el marco amarillo con los bordes del camino, justo antes del paso peatonal, y el celeste con el paso.</li>
 <li>Empieza con el semáforo en verde: los autos ya detenidos al partir se confunden con la calle.</li>
 <li>Los buses y camiones tocan una nota grave que se mantiene hasta que terminan de pasar la línea. Si se detienen encima, sigue sonando. Las motos suenan una octava más arriba.</li>
+<li>Los botones de 3 tonos suben o bajan todas las notas mientras suena. Dos toques son una octava. La percusión no cambia.</li>
 <li>Para Ableton Live, graba una toma, toca Guardar MIDI y arrastra el archivo al Arrangement. Autos, buses y peatones llegan en pistas separadas.</li>
 <li>El video se analiza en tu teléfono y no se envía a ninguna parte.</li>
 </ul>
@@ -104,13 +112,13 @@ const $=i=>document.getElementById(i),view=$('view'),cx=view.getContext('2d');
 const N=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
 const SC={M:'major',m:'minor',p:'pentatonic'};
 $('root').innerHTML=N.map((n,i)=>`<option value="${i}">${n}`).join('');
-const ids=['lanes','scale','root','voice','ped','quant','bpm','sens'];
+const ids=['lanes','scale','root','shift','voice','ped','quant','bpm','sens'];
 try{const s=JSON.parse(localStorage.autopista||'{}');for(const i of ids)if(s[i]!=null)$(i).value=s[i]}catch{}
 let n=3,src='demo',editing=false,muted=true;
 const say=(t,ms)=>{$('msg').textContent=t;clearTimeout(say.t);if(ms)say.t=setTimeout(()=>$('msg').textContent='',ms)};
 
 /* ---------- notas: indice par = pista, impar = entre pistas ---------- */
-const tuning=()=>({root:60+ +$('root').value,scale:SC[$('scale').value]});
+const tuning=()=>({root:60+ +$('root').value+ +$('shift').value,scale:SC[$('scale').value]});
 const lane=i=>slotToNotes(i*2,tuning())[0],notes=h=>slotToNotes(h,tuning());
 const nm=m=>N[m%12],label=h=>notes(h).map(nm).join('+');
 
@@ -393,11 +401,16 @@ const soundOn=()=>{if(!muted){audio().catch(()=>{});return}muted=false;sndBtn();
 $('snd').onclick=()=>{if(muted)soundOn();else{muted=true;sndBtn();for(const x of holds)for(const e of x.ev){e.off?.();e.off=null}}};
 $('edit').onclick=()=>{if(editing)soundOn();edit(!editing)};
 
+/* 3 tonos = 6 semitonos: dos toques son una octava */
+const MAX=24,move=d=>{$('shift').value=Math.max(-MAX,Math.min(MAX,+$('shift').value+d));apply()};
+$('down').onclick=()=>move(-6);$('up').onclick=()=>move(6);
 function apply(first){
   try{localStorage.autopista=JSON.stringify(Object.fromEntries(ids.map(i=>[i,$(i).value])))}catch{}
   $('bpmv').textContent=$('bpm').value;$('sensv').textContent=$('sens').value;
   const m=+$('lanes').value;if(m!==n||first){n=m;cars=[];recent.length=0;if(quad)rebuild()}
   tracker.options.sensitivity=+$('sens').value;
+  const s=+$('shift').value,o=Math.trunc(Math.abs(s)/12),t=[o&&`${o} octava${o>1?'s':''}`,s%12&&'3 tonos'].filter(Boolean).join(' y ');
+  $('shiftv').textContent=s?`${t} ${s>0?'arriba':'abajo'}`:'Altura original';$('down').disabled=s<=-MAX;$('up').disabled=s>=MAX;
   keys();
 }
 for(const i of ids)$(i).addEventListener('input',()=>apply());
