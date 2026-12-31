@@ -95,6 +95,23 @@ test('el archivo MIDI está bien formado', () => {
   assert.ok(createMidiFile([]).length > 22);
 });
 
+test('con tracks separa los instrumentos en formato 1', () => {
+  const bytes = createMidiFile([
+    { note: 60, time: 0, duration: 0.5 }, { note: 36, time: 3, duration: 0.1, channel: 9 },
+  ], { bpm: 120, tracks: [{ name: 'Autos', channels: [0] }, { name: 'Buses', channels: [2] }, { name: 'Peatones', channels: [9] }] });
+  const view = new DataView(bytes.buffer), found = [];
+  assert.equal(view.getUint16(8), 1);
+  assert.equal(view.getUint16(10), 3); // tempo, autos y peatones: la pista vacía se omite
+  let at = 14;
+  while (at < bytes.length) {
+    const size = view.getUint32(at + 4), data = bytes.slice(at + 8, at + 8 + size);
+    if (data[1] === 0xff && data[2] === 3) found.push(new TextDecoder().decode(data.slice(4, 4 + data[3])));
+    at += 8 + size;
+  }
+  assert.equal(at, bytes.length);
+  assert.deepEqual(found, ['Autos', 'Peatones']);
+});
+
 test('valida las opciones y el tamaño del cuadro', () => {
   assert.throws(() => new TrafficTracker({ width: W, height: H }), /road/);
   assert.throws(() => new TrafficTracker({ width: W, height: H, road }).process({ data: [], width: 1, height: 1 }, 0), RangeError);

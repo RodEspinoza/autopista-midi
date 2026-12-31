@@ -83,10 +83,31 @@ En `slot`, los números pares son pistas (0, 2, 4…) y los impares son el espac
 
 ### También se exporta
 
-- `createMidiFile(notes, { bpm, quantize, programs })`: devuelve los bytes de un archivo `.mid`.
+- `createMidiFile(notes, { bpm, quantize, programs, tracks })`: devuelve los bytes de un archivo `.mid`. Con `tracks`, cada instrumento va en su propia pista.
 - `Stabilizer`: solo el estabilizador de imagen.
 - `RegionDetector`: el detector de una zona cualquiera, para usarlo en algo que no sea una calle.
 - `homography`, `isValidQuad`, `applySimilarity`, `SCALES`.
+
+## Llevarlo a Ableton Live
+
+1. En la página, toca **Grabar**, deja pasar el tráfico y toca **Detener**.
+2. Toca **Guardar MIDI**. En el teléfono se abre el menú para compartir; en el computador se descarga.
+3. Arrastra el `.mid` a un espacio vacío del Arrangement. Aparecen hasta tres pistas: **Autos**, **Buses** y **Peatones**.
+4. Pon un instrumento en cada una. La percusión usa notas General MIDI, con el bombo en C1 (36), que es el primer pad de un Drum Rack.
+
+El tempo va en el archivo y en su nombre (`autopista-110bpm.mid`). Con **Ritmo: Al pulso**, las notas caen en la grilla de semicorcheas.
+
+Desde código:
+
+```js
+createMidiFile(notes, {
+  bpm: 110,
+  tracks: [
+    { name: 'Autos', channels: [0] },
+    { name: 'Peatones', channels: [9] },
+  ],
+});
+```
 
 ## Cómo funciona
 

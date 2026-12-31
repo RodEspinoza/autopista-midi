@@ -92,6 +92,7 @@ ul{padding-left:20px;margin:0}li{margin-bottom:7px}
 <li>Con Ajustar pistas, calza el marco amarillo con los bordes del camino, justo antes del paso peatonal, y el celeste con el paso.</li>
 <li>Empieza con el semáforo en verde: los autos ya detenidos al partir se confunden con la calle.</li>
 <li>Los buses y camiones tocan una nota grave que se mantiene hasta que terminan de pasar la línea. Si se detienen encima, sigue sonando. Las motos suenan una octava más arriba.</li>
+<li>Para Ableton Live, graba una toma, toca Guardar MIDI y arrastra el archivo al Arrangement. Autos, buses y peatones llegan en pistas separadas.</li>
 <li>El video se analiza en tu teléfono y no se envía a ninguna parte.</li>
 </ul>
 </main>
@@ -377,8 +378,16 @@ function status(){lastCount=take.length;const has=take.length>0;$('play').disabl
 $('rec').onclick=()=>{if(recT0==null){take=[];recT0=clock()}else recT0=null;$('rec').setAttribute('aria-pressed',recT0!=null);$('rec').textContent=recT0!=null?'Detener':'Grabar';status()};
 $('clear').onclick=()=>{take=[];if(recT0!=null)recT0=clock();status()};
 $('play').onclick=async()=>{if(!take.length)return;await audio();if(recT0!=null)$('rec').click();if(!muted)$('snd').click();const a=Math.min(...take.map(e=>e.t));for(const e of take)sound(e,ac.currentTime+.1+e.t-a);$('take').textContent='Reproduciendo la toma. El tráfico quedó en silencio.';$('snd').textContent='Activar sonido'};
-const midi=()=>createMidiFile(take.map(e=>({note:e.m,channel:e.ch,time:e.t,duration:e.dur,velocity:e.vel})),{bpm:+$('bpm').value,quantize:$('quant').value==='1',programs:{0:{mar:12,ep:4,syn:81}[$('voice').value],1:14,2:89}});
-$('save').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([midi()],{type:'audio/midi'}));a.href=u;a.download='autopista.mid';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),9000);$('take').textContent='Listo: autopista.mid'};
+const midi=()=>createMidiFile(take.map(e=>({note:e.m,channel:e.ch,time:e.t,duration:e.dur,velocity:e.vel})),{bpm:+$('bpm').value,quantize:$('quant').value==='1',programs:{0:{mar:12,ep:4,syn:81}[$('voice').value],1:14,2:89},
+  tracks:[{name:'Autos',channels:[0]},{name:'Buses',channels:[2]},{name:'Peatones',channels:[9,1]}]});
+$('save').onclick=async()=>{
+  const name=`autopista-${$('bpm').value}bpm.mid`,file=new File([midi()],name,{type:'audio/midi'}),done=t=>{$('take').textContent=t};
+  /* en el telefono, la hoja de compartir: AirDrop, Archivos, Drive, correo */
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file]});return done(`Listo: ${name}`)}catch(e){if(e.name==='AbortError')return done('No se envió el archivo. La toma sigue aquí.')}
+  }
+  const a=document.createElement('a'),u=URL.createObjectURL(file);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),9000);done(`Listo: ${name}`);
+};
 const sndBtn=()=>{$('snd').textContent=muted?'Activar sonido':'Silenciar';$('snd').classList.toggle('main',muted)};
 const soundOn=()=>{if(!muted){audio().catch(()=>{});return}muted=false;sndBtn();audio().then(()=>{if(!muted)[0,1,2].forEach(i=>tone(lane(Math.min(i,n-1)),ac.currentTime+.05+i*.13,.2,80))}).catch(()=>{muted=true;sndBtn()})};
 $('snd').onclick=()=>{if(muted)soundOn();else{muted=true;sndBtn();for(const x of holds)for(const e of x.ev){e.off?.();e.off=null}}};
