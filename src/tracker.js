@@ -1,6 +1,7 @@
 import { homography, applySimilarity, IDENTITY } from './geometry.js';
 import { Stabilizer } from './stabilizer.js';
 import { RegionDetector } from './detector.js';
+import { groundColor, voteColor, newVotes, decideColor } from './color.js';
 
 const LANE_CELLS = 14;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -10,10 +11,11 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
  * así que funciona en la página, en un Web Worker o en Node.
  *
  * Eventos que devuelve process():
- *   { type: 'vehicle', slot, trigger, size, velocity, trackId, time }
+ *   { type: 'vehicle', slot, trigger, size, color, velocity, trackId, time }
  *       slot: par = pista (0, 2, 4…), impar = entre dos pistas (1, 3…)
  *       trigger: 'line' al pasar la línea, 'laneChange' al cambiarse de pista
  *       size: 'small' (moto), 'normal', 'large' (bus o camión)
+ *       color: 'white', 'gray', 'black', 'red', 'yellow', 'green' o 'blue' (aproximado)
  *   { type: 'vehicleEnd', slot, trackId, duration, time }
  *       un vehículo 'large' terminó de pasar la línea
  *   { type: 'step', zone, trackId, time }
@@ -89,6 +91,7 @@ export class TrafficTracker {
 
     const threshold = 62 - sensitivity * 4.4;
     this.walkers?.process(data, this.motion, time, threshold);
+    this.ground = null; // se calcula solo si hay vehículos en el cuadro
     this.vehicles.process(data, this.motion, time, threshold);
     if (this.vehicles.coveredFrames > 8) {
       this.#endLong(time, true);
@@ -116,6 +119,10 @@ export class TrafficTracker {
   #vehicle(t, now, before) {
     const { lanes, line } = this.options;
     t.width = Math.max(t.width, t.blob.width);
+    if (t.seen === now) { // no votar cuando avanza por inercia: esas celdas ya son de otro
+      this.ground ??= groundColor(this.vehicles.background, this.vehicles.visible);
+      voteColor(t.votes ??= newVotes(), t.blob.cells, this.vehicles.current, this.ground);
+    }
     if (!t.crossed && (before - line) * (t.v - line) <= 0 && before !== t.v) t.pendingAt = now;
     // solo cuenta lo que avanza de verdad
     if (t.hits < 6 || Math.abs(t.v - t.startV) < 0.1 || Math.abs(t.netV) < t.pathV * 0.5) return;
@@ -125,7 +132,7 @@ export class TrafficTracker {
     const emit = (slot, trigger) => {
       const size = t.large ? 'large' : t.width < 0.5 ? 'small' : 'normal';
       this.events.push({
-        type: 'vehicle', slot, trigger, size, trackId: t.id, time: now,
+        type: 'vehicle', slot, trigger, size, color: decideColor(t.votes), trackId: t.id, time: now,
         velocity: Math.round(clamp(70 + Math.abs(t.speed) * 70, 60, 120)),
       });
       if (size === 'large' && trigger === 'line') this.long.push({ track: t, slot, start: now, covered: now });

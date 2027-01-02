@@ -52,6 +52,8 @@ button:disabled{opacity:.45;cursor:default}
 <button id="up" aria-label="Subir 3 tonos">+ 3 tonos</button>
 <input id="shift" type="hidden" value="0">
 </div>
+<style>#chords{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 14px;margin:12px 0 0;padding:0;list-style:none;font-size:15px}#chords[hidden]{display:none}#chords li{display:flex;align-items:center;gap:8px;margin:0}#chords i{width:24px;height:16px;border-radius:5px;border:2px solid #fff;flex:none}</style>
+<ul id="chords" aria-label="Acorde de cada color" hidden></ul>
 
 <div class="row">
 <button id="demo" aria-pressed="true">Simulación</button>
@@ -85,6 +87,7 @@ ul{padding-left:20px;margin:0}li{margin-bottom:7px}
 <label>Pistas<select id="lanes"><option>2<option selected>3<option>4<option>5<option>6</select></label>
 <label>Escala<select id="scale"><option value="M">Mayor<option value="m">Menor<option value="p">Pentatónica</select></label>
 <label>Primera nota<select id="root"></select></label>
+<label>Autos y buses<select id="mode"><option value="note">Una nota<option value="chord">Acorde por color</select></label>
 <label>Sonido<select id="voice"><option value="mar">Marimba<option value="ep">Piano eléctrico<option value="syn">Sintetizador</select></label>
 <label>Peatones<select id="ped"><option value="drum">Percusión<option value="bell">Campanas<option value="off">Apagado</select></label>
 <label>Ritmo<select id="quant"><option value="0">Libre<option value="1">Al pulso</select></label>
@@ -99,6 +102,7 @@ ul{padding-left:20px;margin:0}li{margin-bottom:7px}
 <li>Con Ajustar pistas, calza el marco amarillo con los bordes del camino, justo antes del paso peatonal, y el celeste con el paso.</li>
 <li>Empieza con el semáforo en verde: los autos ya detenidos al partir se confunden con la calle.</li>
 <li>Los buses y camiones tocan una nota grave que se mantiene hasta que terminan de pasar la línea. Si se detienen encima, sigue sonando. Las motos suenan una octava más arriba.</li>
+<li>Con Autos y buses en Acorde por color, la pista da la nota base y el color, el tipo de acorde. Las motos siguen tocando una sola nota. El color es aproximado: cambia con sombras y poca luz.</li>
 <li>Los botones de 3 tonos suben o bajan todas las notas mientras suena. Dos toques son una octava. La percusión no cambia.</li>
 <li>Para Ableton Live, graba una toma, toca Guardar MIDI y arrastra el archivo al Arrangement. Autos, buses y peatones llegan en pistas separadas.</li>
 <li>El video se analiza en tu teléfono y no se envía a ninguna parte.</li>
@@ -106,13 +110,13 @@ ul{padding-left:20px;margin:0}li{margin-bottom:7px}
 </main>
 
 <script type="module">
-import { TrafficTracker, SCALES, slotToNotes, createMidiFile, homography as homog, isValidQuad as convex, applySimilarity } from './src/index.js';
+import { TrafficTracker, SCALES, slotToNotes, slotToChord, VEHICLE_COLORS, createMidiFile, homography as homog, isValidQuad as convex, applySimilarity } from './src/index.js';
 {
 const $=i=>document.getElementById(i),view=$('view'),cx=view.getContext('2d');
 const N=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
 const SC={M:'major',m:'minor',p:'pentatonic'};
 $('root').innerHTML=N.map((n,i)=>`<option value="${i}">${n}`).join('');
-const ids=['lanes','scale','root','shift','voice','ped','quant','bpm','sens'];
+const ids=['lanes','scale','root','shift','mode','voice','ped','quant','bpm','sens'];
 try{const s=JSON.parse(localStorage.autopista||'{}');for(const i of ids)if(s[i]!=null)$(i).value=s[i]}catch{}
 let n=3,src='demo',editing=false,muted=true;
 const say=(t,ms)=>{$('msg').textContent=t;clearTimeout(say.t);if(ms)say.t=setTimeout(()=>$('msg').textContent='',ms)};
@@ -120,6 +124,12 @@ const say=(t,ms)=>{$('msg').textContent=t;clearTimeout(say.t);if(ms)say.t=setTim
 /* ---------- notas: indice par = pista, impar = entre pistas ---------- */
 const tuning=()=>({root:60+ +$('root').value+ +$('shift').value,scale:SC[$('scale').value]});
 const lane=i=>slotToNotes(i*2,tuning())[0],notes=h=>slotToNotes(h,tuning());
+const INK={white:'#ffffff',gray:'#a3adb3',black:'#15181b',red:'#f2483f',yellow:'#ffb01f',green:'#5fd07c',blue:'#5aa7ff'};
+const CN={white:['Blanco','tríada'],gray:['Gris','sus2'],black:['Negro','séptima'],red:['Rojo','sus4'],yellow:['Amarillo','sexta'],green:['Verde','quinta'],blue:['Azul','novena']};
+const chordOn=()=>$('mode').value==='chord';
+/* en modo acordes el color elige la forma; las motos siguen siendo melodia */
+const voices=(h,color)=>color&&chordOn()?slotToChord(h,color,tuning()):notes(h);
+const title=(h,color)=>color&&chordOn()?`${nm(slotToChord(h,color,tuning())[0])} ${CN[color][1]}`:label(h);
 const nm=m=>N[m%12],label=h=>notes(h).map(nm).join('+');
 
 /* ---------- audio ---------- */
@@ -181,22 +191,24 @@ function hit(z){
   if(!muted)sound(e,ac.currentTime+wait);
   recent.push({t:now+wait,dur:.12,h:-1});if(recT0!=null)take.push({...e,t:now+wait-recT0});flash('pads',z,wait);
 }
-function fire(h,{big=false,small=false,vel=95}={}){
+function fire(h,{big=false,small=false,vel=95,color=null}={}){
   const now=clock(),wait=wait4(now);
-  const dur=big?.6:.3;
-  for(let m of notes(h)){
+  const dur=big?.6:color&&chordOn()?.55:.3;
+  const ns=voices(h,color);if(ns.length>2)vel=Math.round(vel*.72);
+  for(let m of ns){
     if(big)m-=12;if(small)m+=12;
     if(!muted)tone(m,ac.currentTime+wait,dur,vel);
-    recent.push({m,t:now+wait,dur,h});
+    recent.push({m,t:now+wait,dur,h,ink:chordOn()&&color?INK[color]:null});
     if(recT0!=null)take.push({m,ch:0,t:now+wait-recT0,dur,vel});
   }
 flash('keys',h,wait);
 }
 /* buses y camiones: la nota dura lo que demoran en pasar la linea */
 let holds=[];
-function holdOn(h,id,vel){
+function holdOn(h,id,vel,color){
   const now=clock(),wait=wait4(now),t=now+wait,ev=[];
-  for(const m0 of notes(h)){const m=m0-12,r={m,t,dur:.1,h,live:true};recent.push(r);let k=null;if(recT0!=null){k={m,ch:2,t:t-recT0,dur:.1,vel};take.push(k)}ev.push({r,k,off:muted?null:pad(m,ac.currentTime+wait,vel)})}
+  const ns=voices(h,color);if(ns.length>2)vel=Math.round(vel*.65);
+  for(const m0 of ns){const m=m0-12,r={m,t,dur:.1,h,live:true,ink:chordOn()&&color?INK[color]:null};recent.push(r);let k=null;if(recT0!=null){k={m,ch:2,t:t-recT0,dur:.1,vel};take.push(k)}ev.push({r,k,off:muted?null:pad(m,ac.currentTime+wait,vel)})}
   holds.push({id,t,ev,h,on:true});
 }
 function holdStep(now){
@@ -212,7 +224,7 @@ function keys(){
   $('keys').innerHTML=s;
   const p=$('ped').value;$('pads').hidden=p==='off';$('pads').innerHTML=KIT.map((_,i)=>`<button data-h="${i}">${p==='drum'?KN[i]:nm(lane(0)+BELL[i])}</button>`).join('');
 }
-$('keys').onclick=async e=>{const b=e.target.closest('button');if(!b)return;await audio();const h=+b.dataset.h;if(muted)for(const m of notes(h))tone(m,0,.3,95);fire(h)};
+$('keys').onclick=async e=>{const b=e.target.closest('button');if(!b)return;await audio();const h=+b.dataset.h;const color=chordOn()?'white':null;if(muted)for(const m of voices(h,color))tone(m,0,.5,color?68:95);fire(h,{color})};
 
 $('pads').onclick=async e=>{const b=e.target.closest('button');if(!b)return;await audio();const m=muted;muted=false;hit(+b.dataset.h);muted=m};
 
@@ -236,8 +248,8 @@ function detect(source,now){
   for(const e of tracker.process(sx.getImageData(0,0,PW,PH),now)){
     if(e.type==='step'){hot.set('p'+e.trackId,{at:now});hit(e.zone)}
     else if(e.type==='vehicle'){
-      hot.set(e.trackId,{at:now,text:label(e.slot)});
-      if(e.size==='large'&&e.trigger==='line')holdOn(e.slot,e.trackId,e.velocity);else fire(e.slot,{big:e.size==='large',small:e.size==='small',vel:e.velocity});
+      const color=e.size==='small'?null:e.color;hot.set(e.trackId,{at:now,text:title(e.slot,color),ink:chordOn()&&color?INK[color]:null});
+      if(e.size==='large'&&e.trigger==='line')holdOn(e.slot,e.trackId,e.velocity,color);else fire(e.slot,{big:e.size==='large',small:e.size==='small',vel:e.velocity,color});
     }
     else if(e.type==='vehicleEnd'){for(const x of holds)if(x.id===e.trackId)x.on=false}
     else if(e.type==='lost')say('Perdí la calle de vista. Vuelve a apuntar al mismo lugar.');
@@ -251,7 +263,7 @@ function detect(source,now){
 /* ---------- simulacion: calle con semaforo vista desde un edificio ---------- */
 const sim=document.createElement('canvas');sim.width=600;sim.height=800;const sc=sim.getContext('2d');
 let cars=[],folk=[],spawn=.3,simLast=0,phase=0,red=false;
-const CC=['#c9202b','#f4f4f0','#2f5f8f','#e9ecee','#5d6f7a','#b9c2c9','#d9772b'],SHIRT=['#3a4a63','#d7e23a','#8a4b55','#e8e6df','#2d2f36','#4f8f7a'];
+const CC=['#c9202b','#f4f4f0','#2f5f8f','#e9ecee','#8f979c','#8b9499','#e0902b','#1b1d21','#2c7a48'],SHIRT=['#3a4a63','#d7e23a','#8a4b55','#e8e6df','#2d2f36','#4f8f7a'];
 const TREES=[[40,60,70],[130,30,75],[200,95,62],[70,160,80],[165,190,58],[25,260,66],[30,400,62],[45,455,44]],SMALL=[[565,70,30],[548,150,28],[545,205,24],[541,285,30],[513,510,24]];
 function simulate(now){
   const dt=Math.min(.06,now-simLast||.016);simLast=now;spawn-=dt;phase+=dt;
@@ -260,7 +272,7 @@ function simulate(now){
   if(spawn<0){const l=Math.floor(Math.random()*n),r=Math.random(),big=r<.13,moto=r>.88&&n>1,ch=!big&&!moto&&n>1&&Math.random()<.35,to=ch?(l===0?1:l===n-1?l-1:l+(Math.random()<.5?1:-1)):l;
     const ok=q=>!cars.some(c=>(c.l===q||c.to===q)&&c.v-c.L<.1);
     if(moto){if(cars.filter(c=>c.moto).length<1)cars.push({l:Math.max(1,l),to:Math.max(1,l),moto,v:-.32,s:.24,L:.05,c:'#f2b61c'})}
-    else if(ok(l)&&ok(to))cars.push({l,to,big,v:-.32,s:.2,at:.12+Math.random()*.3,L:big?.34:.115,c:CC[Math.floor(Math.random()*7)]});
+    else if(ok(l)&&ok(to))cars.push({l,to,big,v:-.32,s:.2,at:.12+Math.random()*.3,L:big?.34:.115,c:CC[Math.floor(Math.random()*CC.length)]});
     spawn=.45+Math.random()*.9}
   for(const c of cars){let lim=red&&c.v<=.98?.975:9;if(!c.moto)for(const o of cars)if(o!==c&&!o.moto&&o.v>c.v&&(o.l===c.to||o.to===c.to||o.l===c.l&&c.v<.3))lim=Math.min(lim,o.v-o.L-.07);
     c.v+=Math.max(0,Math.min(c.s*dt,(lim-c.v)*dt*3));const k=c.moto?0:Math.max(0,Math.min(1,(c.v-c.at)/.2));c.u=c.moto?c.l:c.l+.5+(c.to-c.l)*k*k*(3-2*k)}
@@ -358,7 +370,7 @@ function overlay(now){
   const tag=(t,x,y,s,bgc,fg)=>{cx.font=`800 ${s*k}px Overpass,sans-serif`;const w=cx.measureText(t).width+s*k*.8,h=s*k*1.45;x=Math.max(w/2,Math.min(W-w/2,x));y=Math.max(h/2,y);cx.fillStyle=bgc;cx.beginPath();cx.rect(x-w/2,y-h/2,w,h);cx.fill();cx.fillStyle=fg;cx.fillText(t,x,y+s*k*.08)};
   for(const T of tracker.vehicles.tracks){if(T.hits<6||Math.abs(T.v-T.startV)<.06||T.seen<now-.1)continue;const B=T.blob,note=hot.get(T.id),lit=note&&now-note.at<.75,c=lit?'#ffd21f':'#fff',p=[pt(B.left,B.top),pt(B.right,B.top),pt(B.right,T.v),pt(B.left,T.v)];
     cx.strokeStyle=c;cx.lineWidth=(lit?4:2)*k;cx.beginPath();p.forEach((q,i)=>i?cx.lineTo(...q):cx.moveTo(...q));cx.closePath();cx.stroke();
-    if(lit)tag(note.text,(p[2][0]+p[3][0])/2,p[0][1]-20*k,24,'#ffd21f','#0d1f19')}
+    if(lit)tag(note.text,(p[2][0]+p[3][0])/2,p[0][1]-20*k,chordOn()?19:24,note.ink||'#ffd21f',note.ink===INK.black?'#fff':'#0d1f19')}
   if(editing)for(const q of[...(ped?quad2:[]),...quad]){const g=mv(q[0]*PW,q[1]*PH);cx.beginPath();cx.arc(g[0]/PW*W,g[1]/PH*H,13*k,0,7);cx.fillStyle=quad2.includes(q)?'#9fe0ff':'#ffd21f';cx.fill();cx.lineWidth=3*k;cx.strokeStyle='#0d1f19';cx.stroke()}
 }
 const roll=$('roll'),rx=roll.getContext('2d');
@@ -369,7 +381,7 @@ function drawRoll(now){
   const pr=$('ped').value==='off'?0:1,rows=n*2-1+pr,rh=h/rows,px=(w-52)/8;rx.font='600 13px Overpass,sans-serif';rx.textBaseline='middle';
   if(pr){rx.fillStyle='#9fe0ff';rx.fillText('Paso',10,h-rh/2+1)}
   for(let i=0;i<n*2-1;i++){const y=h-(i+pr+.5)*rh;if(i%2===0){rx.fillStyle='#ffffff26';rx.fillRect(48,y,w,1);rx.fillStyle='#fff';rx.fillText(label(i),10,y+1)}}
-  for(const e of recent){const x=w-(now-e.t)*px-(e.live!==undefined?0:e.dur*px),y=h-(e.h+pr+.5)*rh;if(x>w)continue;const b=Math.min(16,rh*.9);rx.fillStyle=e.h<0?'#9fe0ff':e.h%2?'#ffd21f':'#fff';const x0=Math.max(48,x),ww=x+e.dur*px-x0;if(ww>0)rx.fillRect(x0,y-b/2,ww,b)}
+  for(const e of recent){const x=w-(now-e.t)*px-(e.live!==undefined?0:e.dur*px),y=h-(e.h+pr+.5)*rh;if(x>w)continue;const b=Math.min(16,rh*.9);rx.fillStyle=e.h<0?'#9fe0ff':e.ink||(e.h%2?'#ffd21f':'#fff');const x0=Math.max(48,x),ww=x+e.dur*px-x0;if(ww>0){rx.fillRect(x0,y-b/2,ww,b);if(e.ink===INK.black){rx.strokeStyle='#fff';rx.strokeRect(x0+.5,y-b/2+.5,ww-1,b-1)}}}
 }
 function loop(){
   const now=clock();
@@ -408,6 +420,7 @@ function apply(first){
   try{localStorage.autopista=JSON.stringify(Object.fromEntries(ids.map(i=>[i,$(i).value])))}catch{}
   $('bpmv').textContent=$('bpm').value;$('sensv').textContent=$('sens').value;
   const m=+$('lanes').value;if(m!==n||first){n=m;cars=[];recent.length=0;if(quad)rebuild()}
+  $('chords').hidden=!chordOn();$('chords').innerHTML=VEHICLE_COLORS.map(c=>`<li><i style="background:${INK[c]}"></i>${CN[c][0]}: ${CN[c][1]}</li>`).join('');
   tracker.options.sensitivity=+$('sens').value;
   const s=+$('shift').value,o=Math.trunc(Math.abs(s)/12),t=[o&&`${o} octava${o>1?'s':''}`,s%12&&'3 tonos'].filter(Boolean).join(' y ');
   $('shiftv').textContent=s?`${t} ${s>0?'arriba':'abajo'}`:'Altura original';$('down').disabled=s<=-MAX;$('up').disabled=s>=MAX;
