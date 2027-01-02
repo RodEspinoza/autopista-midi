@@ -73,13 +73,30 @@ function onFrame(video) {
 
 | Evento | Cuándo | Datos |
 | --- | --- | --- |
-| `vehicle` | Un vehículo cruza la línea o cambia de pista | `slot`, `trigger`, `size`, `velocity`, `trackId`, `time` |
+| `vehicle` | Un vehículo cruza la línea o cambia de pista | `slot`, `trigger`, `size`, `color`, `velocity`, `trackId`, `time` |
 | `vehicleEnd` | Un vehículo grande termina de cruzar la línea | `slot`, `duration`, `trackId`, `time` |
 | `step` | Un peatón entra a otra zona del paso | `zone`, `trackId`, `time` |
 | `lost`, `found` | El estabilizador pierde o recupera la escena | `time` |
 | `reset` | La imagen cambió por completo y se vuelve a aprender | `time` |
 
-En `slot`, los números pares son pistas (0, 2, 4…) y los impares son el espacio entre dos pistas (1, 3…). `trigger` es `'line'` o `'laneChange'`, y `size` es `'small'`, `'normal'` o `'large'`.
+En `slot`, los números pares son pistas (0, 2, 4…) y los impares son el espacio entre dos pistas (1, 3…). `trigger` es `'line'` o `'laneChange'`, y `size` es `'small'`, `'normal'` o `'large'`. `color` es uno de `VEHICLE_COLORS`.
+
+### Acordes por color
+
+La pista da la fundamental y el color, la forma del acorde. Todos salen de la misma escala, así que combinan entre sí; entre dos pistas suena un acorde de paso.
+
+| Color | Acorde | | Color | Acorde |
+| --- | --- | --- | --- | --- |
+| Blanco | tríada | | Amarillo | sexta |
+| Gris | sus2 | | Verde | quinta y octava |
+| Negro | séptima | | Azul | novena |
+| Rojo | sus4 | | | |
+
+```js
+slotToChord(e.slot, e.color, { root: 60, scale: 'major' }); // [60, 64, 67]
+```
+
+Con la opción `chords` puedes cambiar la tabla (`COLOR_CHORDS` es la de fábrica).
 
 ### También se exporta
 
@@ -122,6 +139,7 @@ createMidiFile(notes, {
 - Detecta movimiento y tamaño. No reconoce si algo es un auto, un bus o una persona.
 - Necesita aprender el fondo: durante el primer segundo no detecta nada, y conviene empezar con la calle despejada.
 - Puede perder notas con autos muy pegados o cuando un vehículo tapa a otro.
+- El color es aproximado. Compara la pintura con el asfalto, así que fallan las sombras, la noche y los autos de un gris parecido a la calle.
 - Las sombras largas y los árboles que tapan el camino confunden al detector.
 - Se probó con una simulación y con recortes de una foto real movidos por computador. Falta medirlo con videos largos de calles reales.
 

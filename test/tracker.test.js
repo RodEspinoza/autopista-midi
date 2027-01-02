@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TrafficTracker, createMidiFile, slotToNotes, homography } from '../src/index.js';
+import { TrafficTracker, createMidiFile, slotToNotes, slotToChord, homography } from '../src/index.js';
 
 const W = 400, H = 533, FPS = 30;
 const road = [[0.4, 0.1], [0.7, 0.1], [0.85, 0.75], [0.25, 0.75]];
@@ -19,9 +19,9 @@ function frame(shapes, dx = 0, dy = 0) {
   const data = new Uint8ClampedArray(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const X = x - dx, Y = y - dy, fx = X / W, fy = Y / H, k = (y * W + x) * 4;
-    let c = inQuad(road, fx, fy) || inQuad(crossing, fx, fy) ? 100 : ground(X, Y);
-    for (const s of shapes) if (inQuad(s, fx, fy)) c = 230;
-    data[k] = data[k + 1] = data[k + 2] = c;
+    let c = inQuad(road, fx, fy) || inQuad(crossing, fx, fy) ? 100 : ground(X, Y), rgb = null;
+    for (const s of shapes) if (inQuad(s, fx, fy)) { c = 230; rgb = s.rgb; }
+    data[k] = rgb?.[0] ?? c; data[k + 1] = rgb?.[1] ?? c; data[k + 2] = rgb?.[2] ?? c;
     data[k + 3] = 255;
   }
   return { data, width: W, height: H };
@@ -78,6 +78,23 @@ test('con la cámara temblando no inventa notas y encuentra el auto', () => {
   assert.deepEqual(run(() => [], 4, { shake }), []);
   const out = run(drive(1.5, 1.5), 4.5, { shake });
   assert.deepEqual(vehicles(out).map(e => e.slot), [2]);
+});
+
+test('reconoce el color de cada vehículo', () => {
+  const paints = { white: [235, 235, 230], gray: [140, 144, 148], black: [28, 29, 32], red: [190, 30, 35], yellow: [235, 180, 30], green: [35, 120, 65], blue: [40, 85, 170] };
+  const cars = Object.values(paints).map((rgb, i) => { const d = drive(1.5 + i * 1.2, 0.5 + i % 3); return t => d(t).map(s => Object.assign(s, { rgb })); });
+  const out = vehicles(run(t => cars.flatMap(c => c(t)), 12));
+  assert.deepEqual(out.map(e => e.color), Object.keys(paints));
+});
+
+test('los acordes salen de la escala', () => {
+  assert.deepEqual(slotToChord(0, 'white'), [60, 64, 67]);  // do mayor
+  assert.deepEqual(slotToChord(2, 'white'), [62, 65, 69]);  // re menor
+  assert.deepEqual(slotToChord(4, 'black'), [64, 67, 71, 74]); // mi menor 7
+  assert.deepEqual(slotToChord(1, 'white'), [61, 65, 68]);  // de paso
+  assert.deepEqual(slotToChord(5, 'white'), [65, 69, 72]);  // entre mi y fa: fa mayor
+  assert.deepEqual(slotToChord(10, 'white', { scale: 'pentatonic' }), [72, 76, 79]);
+  assert.deepEqual(slotToChord(0, 'desconocido'), [60, 64, 67]);
 });
 
 test('notas de cada slot', () => {
