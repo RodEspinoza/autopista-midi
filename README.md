@@ -153,6 +153,8 @@ Todo se procesa en el equipo de quien lo usa y ningún cuadro se envía a otra p
 npm test
 ```
 
+Si cambias algo en `src/`, ejecuta también `npm run stamp`. Actualiza la versión de los módulos en `index.html`, para que los navegadores no usen copias viejas. Una prueba avisa si se te olvida.
+
 Las pruebas dibujan calles sintéticas y revisan qué eventos salen. Necesitan Node 20 o superior.
 
 ## Licencia

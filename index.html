@@ -109,6 +109,11 @@ ul{padding-left:20px;margin:0}li{margin-bottom:7px}
 </ul>
 </main>
 
+<script type="importmap">{"imports":{"./src/color.js":"./src/color.js?v=933bd044a6","./src/detector.js":"./src/detector.js?v=933bd044a6","./src/geometry.js":"./src/geometry.js?v=933bd044a6","./src/index.js":"./src/index.js?v=933bd044a6","./src/midi.js":"./src/midi.js?v=933bd044a6","./src/music.js":"./src/music.js?v=933bd044a6","./src/stabilizer.js":"./src/stabilizer.js?v=933bd044a6","./src/tracker.js":"./src/tracker.js?v=933bd044a6"}}</script>
+<script>
+/* si un módulo no carga, decirlo en vez de dejar la pantalla vacía */
+addEventListener('error',()=>{if(!window.started)document.getElementById('msg').textContent='La página no cargó completa. Recárgala; si sigue igual, ábrela en una pestaña privada.'},true);
+</script>
 <script type="module">
 import { TrafficTracker, SCALES, slotToNotes, slotToChord, VEHICLE_COLORS, createMidiFile, homography as homog, isValidQuad as convex, applySimilarity } from './src/index.js';
 {
@@ -427,7 +432,7 @@ function apply(first){
   keys();
 }
 for(const i of ids)$(i).addEventListener('input',()=>apply());
-demo();apply(true);status();requestAnimationFrame(loop);
+demo();apply(true);status();window.started=true;requestAnimationFrame(loop);
 }
 </script>
 </body>
